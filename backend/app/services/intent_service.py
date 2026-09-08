@@ -6,7 +6,9 @@ class IntentService:
     def classify(self, message: str) -> str:
         text = message.lower().strip()
 
+        # -------------------------
         # Greeting
+        # -------------------------
         greeting_patterns = [
             r"^hi$",
             r"^hello$",
@@ -23,7 +25,9 @@ class IntentService:
             if re.match(pattern, text):
                 return "greeting"
 
+        # -------------------------
         # Goodbye
+        # -------------------------
         goodbye_patterns = [
             r"^bye$",
             r"^goodbye$",
@@ -35,5 +39,7 @@ class IntentService:
             if re.match(pattern, text):
                 return "goodbye"
 
-        # Everything else goes to the AI/RAG path for now
-        return "knowledge_question"
+        # -------------------------
+        # Knowledge
+        # -------------------------
+        return "knowledge"

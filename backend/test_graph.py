@@ -21,4 +21,5 @@ def test_message(message):
 test_message("Hi")
 test_message("Good morning")
 test_message("How can I extend my visa?")
+test_message("How much does food cost?")
 test_message("Bye")

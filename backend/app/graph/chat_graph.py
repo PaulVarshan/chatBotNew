@@ -47,7 +47,7 @@ builder.add_conditional_edges(
     {
         "greeting": "greeting",
         "goodbye": "goodbye",
-        "knowledge_question": "knowledge"
+        "knowledge": "knowledge"
     }
 )
 
