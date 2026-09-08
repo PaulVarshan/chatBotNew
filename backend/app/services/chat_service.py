@@ -1,10 +1,10 @@
-from app.services.llm_service import LLMService
+from app.services.rag_service import RAGService
 
 
 class ChatService:
 
     def __init__(self):
-        self.llm_service = LLMService()
+        self.rag_service = RAGService()
 
     def process_message(self, message: str) -> str:
-        return self.llm_service.generate_response(message)
+        return self.rag_service.generate_response(message)
