@@ -1,0 +1,39 @@
+import re
+
+
+class IntentService:
+
+    def classify(self, message: str) -> str:
+        text = message.lower().strip()
+
+        # Greeting
+        greeting_patterns = [
+            r"^hi$",
+            r"^hello$",
+            r"^hey$",
+            r"^hi there$",
+            r"^hello there$",
+            r"^hey there$",
+            r"^good morning$",
+            r"^good afternoon$",
+            r"^good evening$",
+        ]
+
+        for pattern in greeting_patterns:
+            if re.match(pattern, text):
+                return "greeting"
+
+        # Goodbye
+        goodbye_patterns = [
+            r"^bye$",
+            r"^goodbye$",
+            r"^see you$",
+            r"^see you later$",
+        ]
+
+        for pattern in goodbye_patterns:
+            if re.match(pattern, text):
+                return "goodbye"
+
+        # Everything else goes to the AI/RAG path for now
+        return "knowledge_question"
