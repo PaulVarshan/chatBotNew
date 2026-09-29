@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, SquarePen, ChevronDown, Sparkles } from 'lucide-react';
+import { Menu, SquarePen, ChevronDown } from 'lucide-react';
 
 export default function Header({ onNewChat, messageCount }) {
   return (
@@ -11,8 +11,7 @@ export default function Header({ onNewChat, messageCount }) {
         </button>
 
         <div className="model-selector">
-          <span className="model-name">AIESEC Assistant</span>
-          <span className="model-badge">IGV RAG</span>
+          <span className="model-name">EPBot</span>
           <ChevronDown size={14} className="model-chevron" />
         </div>
       </div>

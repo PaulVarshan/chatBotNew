@@ -1,3 +1,7 @@
+import sys
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding="utf-8")
+
 from app.ai.retriever import Retriever
 
 

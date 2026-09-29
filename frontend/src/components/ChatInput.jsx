@@ -47,7 +47,8 @@ export default function ChatInput({ onSendMessage, disabled }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask AIESEC Assistant..."
+          placeholder="Ask EPBot..."
+          maxLength={2000}
           className="chat-textarea"
           disabled={disabled}
         />
@@ -63,7 +64,7 @@ export default function ChatInput({ onSendMessage, disabled }) {
         </button>
       </form>
       <div className="footer-disclaimer">
-        AIESEC IGV Assistant may make mistakes. Verify critical visa information with official authorities.
+        EPBot may make mistakes. Verify critical visa information with official authorities.
       </div>
     </div>
   );

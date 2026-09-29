@@ -1,11 +1,16 @@
+import threading
+
 _rag_service = None
+_rag_service_lock = threading.Lock()
 
 
 def get_rag_service():
     global _rag_service
-    if _rag_service is None:
-        from app.services.rag_service import RAGService
-        _rag_service = RAGService()
+    # The startup warmup thread and the first request can race here
+    with _rag_service_lock:
+        if _rag_service is None:
+            from app.services.rag_service import RAGService
+            _rag_service = RAGService()
     return _rag_service
 
 
@@ -24,7 +29,8 @@ def goodbye_node(state):
 def knowledge_node(state):
     rag_service = get_rag_service()
     response = rag_service.generate_response(
-        state["message"]
+        state["message"],
+        state.get("history", [])
     )
 
     return {

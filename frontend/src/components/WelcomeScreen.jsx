@@ -26,34 +26,6 @@ const SUGGESTIONS = [
 export default function WelcomeScreen({ onSelectPrompt }) {
   return (
     <div className="welcome-container">
-      <div className="sparkle-icon-wrapper">
-        <svg
-          className="gemini-sparkle"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M12 0C12 6.627 6.627 12 0 12C6.627 12 12 17.373 12 24C12 17.373 17.373 12 24 12C17.373 12 12 6.627 12 0Z"
-            fill="url(#sparkle-gradient)"
-          />
-          <defs>
-            <linearGradient
-              id="sparkle-gradient"
-              x1="0%"
-              y1="0%"
-              x2="100%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor="#4facfe" />
-              <stop offset="35%" stopColor="#00f2fe" />
-              <stop offset="70%" stopColor="#f093fb" />
-              <stop offset="100%" stopColor="#f5576c" />
-            </linearGradient>
-          </defs>
-        </svg>
-      </div>
-
       <h1 className="welcome-title">What should we focus on?</h1>
       <p className="welcome-subtitle">
         Ask anything about your AIESEC exchange, visa guidelines, or staying in Sri Lanka.

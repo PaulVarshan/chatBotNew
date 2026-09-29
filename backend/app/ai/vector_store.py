@@ -1,15 +1,23 @@
 import chromadb
 
+from app.config.settings import CHROMA_DB_DIR
+
+_shared_client = None
+_shared_collection = None
+
 
 class VectorStore:
     def __init__(self):
-        self.client = chromadb.PersistentClient(
-            path="knowledge_base/chroma_db"
-        )
-
-        self.collection = self.client.get_or_create_collection(
-            name="aiesec_knowledge"
-        )
+        global _shared_client, _shared_collection
+        if _shared_client is None:
+            _shared_client = chromadb.PersistentClient(
+                path=str(CHROMA_DB_DIR)
+            )
+            _shared_collection = _shared_client.get_or_create_collection(
+                name="aiesec_knowledge"
+            )
+        self.client = _shared_client
+        self.collection = _shared_collection
 
     def add_documents(self, chunks, embeddings):
         ids = [

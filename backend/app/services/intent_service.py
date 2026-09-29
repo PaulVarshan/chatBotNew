@@ -4,7 +4,9 @@ import re
 class IntentService:
 
     def classify(self, message: str) -> str:
-        text = message.lower().strip()
+        # Drop punctuation and emoji so "Hi!", "hello :)" and "Bye 👋" still match
+        text = re.sub(r"[^a-z\s]", " ", message.lower())
+        text = re.sub(r"\s+", " ", text).strip()
 
         # -------------------------
         # Greeting

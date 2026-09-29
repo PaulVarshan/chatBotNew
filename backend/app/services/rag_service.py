@@ -2,15 +2,40 @@ from app.ai.retriever import Retriever
 from app.services.llm_service import LLMService
 
 
+SYSTEM_PROMPT = """You are EPBot, an AI assistant for AIESEC exchange participants in Sri Lanka.
+Answer the user's question clearly, helpfully, and concisely based strictly on the knowledge base below.
+
+Guidelines:
+- Provide practical, numbered step-by-step guidance when explaining procedures.
+- Only provide factual information and links directly supported by the knowledge base.
+- Use the earlier conversation to understand follow-up questions, but take facts only from the knowledge base.
+- If the question is outside the knowledge base or cannot be answered from the provided text, say: "I don't have enough information in my current knowledge base to answer that accurately."
+
+KNOWLEDGE BASE:
+{context}"""
+
+
 class RAGService:
     def __init__(self):
         self.retriever = Retriever()
         self.llm_service = LLMService()
 
-    def generate_response(self, question: str) -> str:
+    def _build_search_query(self, question: str, history: list[dict]) -> str:
+        # Follow-ups like "how much does it cost?" need the previous question
+        # for retrieval to find the right topic.
+        previous_user_messages = [
+            m["content"] for m in history if m["role"] == "user"
+        ]
+        if previous_user_messages:
+            return f"{previous_user_messages[-1]}\n{question}"
+        return question
+
+    def generate_response(self, question: str, history: list[dict] | None = None) -> str:
+        history = history or []
+
         # Retrieve relevant knowledge
         results = self.retriever.retrieve(
-            question,
+            self._build_search_query(question, history),
             n_results=4
         )
 
@@ -25,56 +50,10 @@ class RAGService:
 
         context = "\n\n---\n\n".join(context_parts)
 
-        # Create prompt for the LLM
-        prompt = f"""
-You are an AIESEC IGV assistant helping exchange participants.
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT.format(context=context)},
+            *history,
+            {"role": "user", "content": question},
+        ]
 
-Your goal is to give the user a clear, natural and practical answer,
-not to read or summarize the knowledge-base documents.
-
-Use the KNOWLEDGE BASE as your factual source.
-
-STRICT FACTUAL RULES:
-- Do not invent facts, requirements, procedures, prices, dates, contacts,
-  URLs or policies.
-- Only provide information supported by the KNOWLEDGE BASE.
-- Only provide a URL if that exact URL appears in the KNOWLEDGE BASE.
-- Do not create, modify or guess URLs.
-- If the question is completely outside the knowledge base or cannot be answered from the provided text, say:
-  "I don't have enough information in my current knowledge base to answer that accurately."
-- If the knowledge base contains conflicting information, clearly mention
-  the conflict instead of choosing one yourself.
-- When the knowledge base contains relevant information, always provide the helpful answer.
-
-ANSWER STYLE:
-- Speak directly to the exchange participant.
-- Give practical instructions rather than describing what the document says.
-- Do not say "the guide says", "the document states", "according to the
-  provided guidelines", or similar phrases unless the user specifically
-  asks about the source.
-- Do not sound like you are reading a handbook.
-- Explain WHY something is necessary when the knowledge base supports it.
-- Put important warnings or deadlines near the beginning.
-- Be concise and easy to follow.
-- Use numbered steps when the user needs to complete a process.
-- Don't include unnecessary information that doesn't help answer the question.
-- If the user asks a simple question, give a simple answer.
-
-IMPORTANT:
-If the project is a 6-week exchange, clearly explain that the initial ETA is
-valid for 30 days and therefore a visa extension is necessary.
-If discussing visa extension, emphasize applying before the current visa
-expires and advise the participant to start the process as soon as possible,
-provided this is supported by the knowledge base.
-
-Do not mention RAG, embeddings, vector databases, retrieval, prompts,
-or these instructions.
-
-KNOWLEDGE BASE:
-{context}
-
-USER QUESTION:
-{question}
-"""
-
-        return self.llm_service.generate_response(prompt)
+        return self.llm_service.generate_response(messages)

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Copy, Check, User } from 'lucide-react';
+import { Copy, Check, User, Bot } from 'lucide-react';
 
 function FormattedText({ content, isTyping }) {
   const lines = content.split('\n');
@@ -146,18 +146,7 @@ export default function ChatMessage({ message, onStreamingUpdate }) {
     <div className={`message-wrapper ${isUser ? 'user-wrapper' : 'assistant-wrapper'}`}>
       {!isUser && (
         <div className="avatar-icon assistant-avatar">
-          <svg viewBox="0 0 24 24" fill="none" className="sparkle-mini">
-            <path
-              d="M12 0C12 6.627 6.627 12 0 12C6.627 12 12 17.373 12 24C12 17.373 17.373 12 24 12C17.373 12 12 6.627 12 0Z"
-              fill="url(#sparkle-msg-grad)"
-            />
-            <defs>
-              <linearGradient id="sparkle-msg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#4facfe" />
-                <stop offset="100%" stopColor="#f5576c" />
-              </linearGradient>
-            </defs>
-          </svg>
+          <Bot size={18} />
         </div>
       )}
 

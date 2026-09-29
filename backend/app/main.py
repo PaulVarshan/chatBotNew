@@ -1,15 +1,39 @@
+import logging
+import threading
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat import router as chat_router
+from app.config.settings import CORS_ORIGINS
 
-app = FastAPI()
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     [%(name)s] %(message)s")
+logger = logging.getLogger("EPBot")
+
+
+def _warmup():
+    try:
+        from app.graph.nodes import get_rag_service
+        get_rag_service()
+        logger.info("RAG Service & models pre-warmed and ready in RAM.")
+    except Exception as e:
+        logger.warning("Could not pre-warm RAG Service: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Pre-warm heavy models in background thread on startup
+    warmup_thread = threading.Thread(target=_warmup, daemon=True)
+    warmup_thread.start()
+    yield
+
+
+app = FastAPI(title="EPBot API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
