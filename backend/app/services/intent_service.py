@@ -42,6 +42,17 @@ class IntentService:
                 return "goodbye"
 
         # -------------------------
+        # Thanks
+        # -------------------------
+        thanks_patterns = [
+            r"^(ok |okay |great |cool )?(thanks|thank you|thx|ty)( so much| a lot)?$",
+        ]
+
+        for pattern in thanks_patterns:
+            if re.match(pattern, text):
+                return "thanks"
+
+        # -------------------------
         # Knowledge
         # -------------------------
         return "knowledge"

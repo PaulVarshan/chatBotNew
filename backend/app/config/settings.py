@@ -12,9 +12,20 @@ load_dotenv(BASE_DIR / ".env")
 KNOWLEDGE_BASE_DIR = BASE_DIR / "knowledge_base" / "curated"
 CHROMA_DB_DIR = BASE_DIR / "knowledge_base" / "chroma_db"
 
+# Retrieval: chunks farther than RAG_MAX_DISTANCE (cosine) are treated as
+# unrelated. Measured on this knowledge base: on-topic questions score
+# <= ~0.71, off-topic ones >= ~0.80. Top 5 contained an answering chunk for
+# all 20 test questions (top 4: 19), so 6 leaves some margin.
+RAG_TOP_K = int(os.getenv("RAG_TOP_K", "6"))
+RAG_MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "0.78"))
+
 # Primary LLM: Google Gemini
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+# Thinking models answer much faster with little reasoning: "minimal" cut the
+# first token from ~5s to ~1.6s on gemini-3.6-flash. Leave empty for models
+# that do not support it.
+GEMINI_REASONING_EFFORT = os.getenv("GEMINI_REASONING_EFFORT", "minimal")
 
 # Fallback LLM: OpenRouter
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -36,6 +47,13 @@ CORS_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+# Optional regex for extra origins, e.g. Vercel preview deployments:
+# https://epbot-.*\.vercel\.app
+CORS_ORIGIN_REGEX = os.getenv("CORS_ORIGIN_REGEX") or None
 
-if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
-    raise ValueError("Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is set in .env")
+# Rate limits for /api/chat* — protect the LLM quota on a public deployment.
+# Per-IP limits stop one visitor hogging it; the daily total is a hard cap
+# across everyone. 0 disables a limit.
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
+RATE_LIMIT_PER_DAY = int(os.getenv("RATE_LIMIT_PER_DAY", "100"))
+RATE_LIMIT_TOTAL_PER_DAY = int(os.getenv("RATE_LIMIT_TOTAL_PER_DAY", "1000"))

@@ -4,6 +4,7 @@ from app.graph.state import ChatState
 from app.graph.nodes import (
     greeting_node,
     goodbye_node,
+    thanks_node,
     knowledge_node
 )
 from app.services.intent_service import IntentService
@@ -32,6 +33,7 @@ builder = StateGraph(ChatState)
 builder.add_node("classify_intent", classify_intent)
 builder.add_node("greeting", greeting_node)
 builder.add_node("goodbye", goodbye_node)
+builder.add_node("thanks", thanks_node)
 builder.add_node("knowledge", knowledge_node)
 
 # Start → classifier
@@ -47,6 +49,7 @@ builder.add_conditional_edges(
     {
         "greeting": "greeting",
         "goodbye": "goodbye",
+        "thanks": "thanks",
         "knowledge": "knowledge"
     }
 )
@@ -54,6 +57,7 @@ builder.add_conditional_edges(
 # Finish
 builder.add_edge("greeting", END)
 builder.add_edge("goodbye", END)
+builder.add_edge("thanks", END)
 builder.add_edge("knowledge", END)
 
 

@@ -1,6 +1,12 @@
 from app.ai.retriever import Retriever
+from app.config.settings import RAG_MAX_DISTANCE, RAG_TOP_K
 from app.services.llm_service import LLMService
 
+
+NO_ANSWER_RESPONSE = (
+    "I don't have enough information in my current knowledge base to answer that accurately. "
+    "I can help with visa guidelines, visa extension, and living costs in Sri Lanka."
+)
 
 SYSTEM_PROMPT = """You are EPBot, an AI assistant for AIESEC exchange participants in Sri Lanka.
 Answer the user's question clearly, helpfully, and concisely based strictly on the knowledge base below.
@@ -30,25 +36,32 @@ class RAGService:
             return f"{previous_user_messages[-1]}\n{question}"
         return question
 
-    def generate_response(self, question: str, history: list[dict] | None = None) -> str:
+    def prepare(self, question: str, history: list[dict] | None = None):
+        """Retrieve context and build the LLM messages.
+
+        Returns (messages, sources). messages is None when nothing in the
+        knowledge base is relevant, so the caller can skip the LLM call.
+        """
         history = history or []
 
-        # Retrieve relevant knowledge
         results = self.retriever.retrieve(
             self._build_search_query(question, history),
-            n_results=4
+            n_results=RAG_TOP_K,
+            max_distance=RAG_MAX_DISTANCE
         )
 
-        # Build knowledge context
-        context_parts = []
+        if not results:
+            return None, []
 
-        for result in results:
-            context_parts.append(
-                f"Source: {result['source']}\n"
-                f"{result['content']}"
-            )
+        context = "\n\n---\n\n".join(
+            f"Source: {result['source']}\n{result['content']}"
+            for result in results
+        )
 
-        context = "\n\n---\n\n".join(context_parts)
+        # Unique section titles, best match first
+        sources = list(dict.fromkeys(
+            result["section"] or result["source"] for result in results
+        ))
 
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT.format(context=context)},
@@ -56,4 +69,14 @@ class RAGService:
             {"role": "user", "content": question},
         ]
 
-        return self.llm_service.generate_response(messages)
+        return messages, sources
+
+    def generate_response(self, question: str, history: list[dict] | None = None) -> dict:
+        messages, sources = self.prepare(question, history)
+        if messages is None:
+            return {"response": NO_ANSWER_RESPONSE, "sources": []}
+
+        return {
+            "response": self.llm_service.generate_response(messages),
+            "sources": sources
+        }

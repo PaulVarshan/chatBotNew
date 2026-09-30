@@ -1,146 +1,49 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Copy, Check, User, Bot } from 'lucide-react';
+import TypingIndicator from './TypingIndicator';
 
-function FormattedText({ content, isTyping }) {
-  const lines = content.split('\n');
+const markdownComponents = {
+  a: ({ node: _node, ...props }) => (
+    <a {...props} target="_blank" rel="noopener noreferrer" className="chat-link" />
+  ),
+  // Wide tables scroll sideways instead of stretching the chat
+  table: ({ node: _node, ...props }) => (
+    <div className="table-scroll">
+      <table {...props} />
+    </div>
+  ),
+};
 
-  const renderInline = (str) => {
-    const tokens = [];
-    const regex = /(\*\*.*?\*\*|https?:\/\/[^\s)]+)/g;
-    let m;
-    let cursor = 0;
-
-    while ((m = regex.exec(str)) !== null) {
-      if (m.index > cursor) {
-        tokens.push(str.slice(cursor, m.index));
-      }
-      tokens.push(m[0]);
-      cursor = m.index + m[0].length;
-    }
-    if (cursor < str.length) {
-      tokens.push(str.slice(cursor));
-    }
-
-    return tokens.map((token, tIdx) => {
-      if (token.startsWith('**') && token.endsWith('**')) {
-        return <strong key={tIdx}>{token.slice(2, -2)}</strong>;
-      }
-      if (token.startsWith('http://') || token.startsWith('https://')) {
-        return (
-          <a
-            key={tIdx}
-            href={token}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="chat-link"
-          >
-            {token}
-          </a>
-        );
-      }
-      return token;
-    });
-  };
-
+function FormattedText({ content }) {
   return (
     <div className="formatted-body">
-      {lines.map((line, index) => {
-        const isLastLine = index === lines.length - 1;
-        const trimmed = line.trim();
-
-        if (!trimmed) {
-          return (
-            <div key={index} className="line-break">
-              {isLastLine && isTyping && <span className="streaming-cursor">▍</span>}
-            </div>
-          );
-        }
-
-        // Numbered list
-        const numberedMatch = trimmed.match(/^(\d+)\.\s+(.*)/);
-        if (numberedMatch) {
-          return (
-            <div key={index} className="list-item numbered">
-              <span className="list-number">{numberedMatch[1]}.</span>
-              <span className="list-text">
-                {renderInline(numberedMatch[2])}
-                {isLastLine && isTyping && <span className="streaming-cursor">▍</span>}
-              </span>
-            </div>
-          );
-        }
-
-        // Bullet list
-        if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
-          return (
-            <div key={index} className="list-item bullet">
-              <span className="list-bullet">•</span>
-              <span className="list-text">
-                {renderInline(trimmed.slice(2))}
-                {isLastLine && isTyping && <span className="streaming-cursor">▍</span>}
-              </span>
-            </div>
-          );
-        }
-
-        return (
-          <p key={index} className="paragraph">
-            {renderInline(trimmed)}
-            {isLastLine && isTyping && <span className="streaming-cursor">▍</span>}
-          </p>
-        );
-      })}
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {content}
+      </ReactMarkdown>
     </div>
   );
 }
 
-export default function ChatMessage({ message, onStreamingUpdate }) {
+export default function ChatMessage({ message }) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
-  const [displayedLength, setDisplayedLength] = useState(
-    message.isStreaming ? 0 : message.content.length
-  );
-  const [isTyping, setIsTyping] = useState(!!message.isStreaming);
 
-  useEffect(() => {
-    if (!message.isStreaming) {
-      setDisplayedLength(message.content.length);
-      setIsTyping(false);
-      return;
+  // Waiting for the first piece of the reply
+  if (!isUser && message.isStreaming && !message.content) {
+    return <TypingIndicator />;
+  }
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard can be blocked (e.g. non-HTTPS pages); nothing useful to show
     }
-
-    let currentIdx = 0;
-    const fullText = message.content;
-    const totalLen = fullText.length;
-
-    // Smooth typewriter pace (dynamic so short texts feel natural, longer texts complete in ~2.5s-3.5s)
-    const step = Math.max(2, Math.ceil(totalLen / 120));
-    const intervalMs = 18;
-
-    const intervalId = setInterval(() => {
-      currentIdx = Math.min(currentIdx + step, totalLen);
-      setDisplayedLength(currentIdx);
-
-      if (onStreamingUpdate) {
-        onStreamingUpdate();
-      }
-
-      if (currentIdx >= totalLen) {
-        clearInterval(intervalId);
-        setIsTyping(false);
-      }
-    }, intervalMs);
-
-    return () => clearInterval(intervalId);
-  }, [message.content, message.isStreaming]);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(message.content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
-
-  const displayedContent = message.content.slice(0, displayedLength);
 
   return (
     <div className={`message-wrapper ${isUser ? 'user-wrapper' : 'assistant-wrapper'}`}>
@@ -151,9 +54,20 @@ export default function ChatMessage({ message, onStreamingUpdate }) {
       )}
 
       <div className={`message-content ${isUser ? 'user-content' : 'assistant-content'}`}>
-        <FormattedText content={displayedContent} isTyping={isTyping} />
+        {isUser ? (
+          <div className="formatted-body">{message.content}</div>
+        ) : (
+          <FormattedText content={message.content} />
+        )}
+        {message.isStreaming && <span className="streaming-cursor">▍</span>}
 
-        {!isUser && !isTyping && (
+        {!isUser && !message.isStreaming && message.sources?.length > 0 && (
+          <div className="message-sources">
+            Sources: <span>{message.sources.join(' · ')}</span>
+          </div>
+        )}
+
+        {!isUser && !message.isStreaming && (
           <div className="message-actions">
             <button
               className="copy-btn"

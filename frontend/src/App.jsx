@@ -3,8 +3,7 @@ import Header from './components/Header';
 import WelcomeScreen from './components/WelcomeScreen';
 import ChatMessage from './components/ChatMessage';
 import ChatInput from './components/ChatInput';
-import TypingIndicator from './components/TypingIndicator';
-import { sendMessage, API_BASE_URL } from './services/api';
+import { streamMessage, API_BASE_URL } from './services/api';
 import './App.css';
 
 // Must match MAX_HISTORY_MESSAGES on the backend (it trims to this anyway)
@@ -17,50 +16,68 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const abortRef = useRef(null);
 
   useEffect(() => {
-    scrollToBottom();
+    // Jump instantly while text is streaming in; smooth scrolling on every
+    // token makes the page stutter
+    messagesEndRef.current?.scrollIntoView({ behavior: isLoading ? 'auto' : 'smooth' });
   }, [messages, isLoading]);
+
+  const updateMessage = (id, update) => {
+    setMessages((prev) => prev.map((msg) => (msg.id === id ? { ...msg, ...update(msg) } : msg)));
+  };
 
   const handleSendMessage = async (text) => {
     if (!text.trim() || isLoading) return;
 
     // Earlier turns give the bot context for follow-up questions.
-    // Connection-error bubbles are UI only, so they are not sent.
+    // Error bubbles are UI only, so they are not sent.
     const history = messages
-      .filter((msg) => !msg.isError)
+      .filter((msg) => !msg.isError && msg.content)
       .slice(-MAX_HISTORY_MESSAGES)
       .map(({ role, content }) => ({ role, content }));
 
-    setMessages((prev) => [...prev, createMessage({ role: 'user', content: text })]);
+    const reply = createMessage({ role: 'assistant', content: '', sources: [], isStreaming: true });
+    setMessages((prev) => [...prev, createMessage({ role: 'user', content: text }), reply]);
     setIsLoading(true);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const showError = (errorText) => {
+      updateMessage(reply.id, (msg) => ({
+        content: msg.content ? `${msg.content}\n\n⚠️ ${errorText}` : `⚠️ ${errorText}`,
+        isError: true,
+      }));
+    };
+
     try {
-      const response = await sendMessage(text, history);
-      setMessages((prev) => [
-        ...prev,
-        createMessage({ role: 'assistant', content: response, isStreaming: true })
-      ]);
+      await streamMessage(
+        text,
+        history,
+        {
+          onSources: (sources) => updateMessage(reply.id, () => ({ sources })),
+          onToken: (token) => updateMessage(reply.id, (msg) => ({ content: msg.content + token })),
+          onError: showError,
+        },
+        controller.signal
+      );
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        createMessage({
-          role: 'assistant',
-          content: `⚠️ **Connection issue:** ${err.message || 'Unable to reach the assistant.'}\n\nPlease ensure your FastAPI server is running on ${API_BASE_URL}`,
-          isStreaming: false,
-          isError: true
-        })
-      ]);
+      if (err.name !== 'AbortError') {
+        showError(
+          `**Connection issue:** ${err.message || 'Unable to reach the assistant.'}\n\nPlease ensure your FastAPI server is running on ${API_BASE_URL}`
+        );
+      }
     } finally {
+      updateMessage(reply.id, () => ({ isStreaming: false }));
+      abortRef.current = null;
       setIsLoading(false);
     }
   };
 
   const handleNewChat = () => {
+    abortRef.current?.abort();
     setMessages([]);
   };
 
@@ -74,13 +91,8 @@ export default function App() {
         ) : (
           <div className="messages-stream">
             {messages.map((msg) => (
-              <ChatMessage
-                key={msg.id}
-                message={msg}
-                onStreamingUpdate={scrollToBottom}
-              />
+              <ChatMessage key={msg.id} message={msg} />
             ))}
-            {isLoading && <TypingIndicator />}
             <div ref={messagesEndRef} />
           </div>
         )}

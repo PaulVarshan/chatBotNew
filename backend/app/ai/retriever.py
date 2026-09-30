@@ -7,7 +7,8 @@ class Retriever:
         self.embedding_service = EmbeddingService()
         self.vector_store = VectorStore()
 
-    def retrieve(self, query: str, n_results: int = 3):
+    def retrieve(self, query: str, n_results: int = 3, max_distance: float | None = None):
+        """Return the closest chunks, dropping any farther than max_distance."""
         query_embedding = self.embedding_service.generate_embedding(query)
 
         results = self.vector_store.search(
@@ -18,10 +19,17 @@ class Retriever:
         retrieved_documents = []
 
         for i, document in enumerate(results["documents"][0]):
+            distance = results["distances"][0][i]
+            if max_distance is not None and distance > max_distance:
+                continue
+
+            metadata = results["metadatas"][0][i]
             retrieved_documents.append({
                 "content": document,
-                "source": results["metadatas"][0][i]["source"],
-                "chunk_id": results["metadatas"][0][i]["chunk_id"]
+                "source": metadata["source"],
+                "section": metadata.get("section", ""),
+                "chunk_id": metadata["chunk_id"],
+                "distance": distance
             })
 
         return retrieved_documents
