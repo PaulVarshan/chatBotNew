@@ -108,6 +108,7 @@ The backend only answers browsers coming from allowed origins.
 | Browser console shows a **CORS** error | `CORS_ORIGINS` doesn't exactly match the Vercel URL (`https://`, no trailing `/`). |
 | Every answer is "Sorry, I'm having trouble reaching my AI service" | Keys missing or wrong — check Render **Logs** for `Neither GEMINI_API_KEY nor OPENROUTER_API_KEY` or 401 errors. |
 | "You're sending messages too quickly" | Rate limit — raise `RATE_LIMIT_PER_MINUTE`. |
+| Answers take 5–15 s and arrive all at once | Every Gemini model is out of free quota, so the slower OpenRouter fallback answers. Search the logs for `Gemini` — `429 ... PerDay` means the daily free quota is used up. Add models to `GEMINI_MODEL` (see [ai.dev/rate-limit](https://ai.dev/rate-limit) for yours) or enable billing on the Gemini key. |
 | Build fails on Render | Open **Logs** (or **Events → the failed deploy**); the last lines show the error. |
 
 ### Testing the image locally (optional, needs Docker Desktop)

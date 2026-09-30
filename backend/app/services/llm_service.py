@@ -1,5 +1,8 @@
 import logging
 import re
+import threading
+import time
+
 from openai import OpenAI
 
 from app.config.settings import (
@@ -13,6 +16,40 @@ from app.config.settings import (
 )
 
 logger = logging.getLogger(__name__)
+
+# How long to skip a Gemini model after it fails in a way that won't fix
+# itself on the next request
+DAILY_QUOTA_COOLDOWN = 3600    # daily quota used up: recheck hourly
+DEFAULT_RATE_COOLDOWN = 60     # per-minute limit without a retry hint
+BAD_REQUEST_COOLDOWN = 3600    # e.g. unsupported reasoning level (config error)
+
+
+def parse_gemini_models(spec: str, default_effort: str | None) -> list[tuple[str, dict]]:
+    """"a,b:low,c:none" -> [("a", {"reasoning_effort": default}), ("b", {...low}), ("c", {})]"""
+    models = []
+    for item in spec.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        name, _, effort = item.partition(":")
+        effort = effort.strip() or default_effort
+        options = {} if not effort or effort == "none" else {"reasoning_effort": effort}
+        models.append((name.strip(), options))
+    return models
+
+
+def _cooldown_for(error: Exception) -> float:
+    """Seconds to skip a model after this error (0 = try it again next time)."""
+    status = getattr(error, "status_code", None)
+    message = str(error)
+    if status == 429:
+        if "PerDay" in message:
+            return DAILY_QUOTA_COOLDOWN
+        retry = re.search(r"retry in ([\d.]+)s", message)
+        return float(retry.group(1)) if retry else DEFAULT_RATE_COOLDOWN
+    if status == 400:
+        return BAD_REQUEST_COOLDOWN
+    return 0  # timeouts, 5xx: likely temporary
 
 
 class LLMService:
@@ -32,10 +69,10 @@ class LLMService:
                 timeout=LLM_TIMEOUT_SECONDS,
                 max_retries=LLM_MAX_RETRIES,
             )
-        self.gemini_model = GEMINI_MODEL
-        self.gemini_options = (
-            {"reasoning_effort": GEMINI_REASONING_EFFORT} if GEMINI_REASONING_EFFORT else {}
-        )
+        self.gemini_models = parse_gemini_models(GEMINI_MODEL, GEMINI_REASONING_EFFORT)
+        self._cooldown_until: dict[str, float] = {}
+        self._cooldown_lock = threading.Lock()
+        self._clock = time.monotonic
 
         # 2. Fallback: OpenRouter
         self.openrouter_client = None
@@ -48,18 +85,38 @@ class LLMService:
             )
         self.openrouter_model = OPENROUTER_MODEL
 
-    def _call_gemini(self, messages: list[dict]) -> str:
-        if not self.gemini_client:
-            raise ValueError("GEMINI_API_KEY is not configured.")
+    # --- Gemini model rotation ------------------------------------------
 
-        response = self.gemini_client.chat.completions.create(
-            model=self.gemini_model,
+    def _available_gemini_models(self) -> list[tuple[str, dict]]:
+        if not self.gemini_client:
+            return []
+        now = self._clock()
+        with self._cooldown_lock:
+            return [
+                (name, options) for name, options in self.gemini_models
+                if self._cooldown_until.get(name, 0) <= now
+            ]
+
+    def _gemini_failed(self, model: str, error: Exception):
+        cooldown = _cooldown_for(error)
+        if cooldown:
+            with self._cooldown_lock:
+                self._cooldown_until[model] = self._clock() + cooldown
+            logger.warning("Gemini %s failed (%s). Skipping it for %ds.", model, error, cooldown)
+        else:
+            logger.warning("Gemini %s failed (%s). Trying the next model.", model, error)
+
+    def _gemini_request(self, model: str, options: dict, messages: list[dict], stream: bool):
+        return self.gemini_client.chat.completions.create(
+            model=model,
             messages=messages,
             max_tokens=1500,
             temperature=0.2,
-            **self.gemini_options,
+            stream=stream,
+            **options,
         )
-        return response.choices[0].message.content or ""
+
+    # --- OpenRouter fallback --------------------------------------------
 
     def _call_openrouter(self, messages: list[dict]) -> str:
         if not self.openrouter_client:
@@ -88,25 +145,31 @@ class LLMService:
         )
         return content.strip()
 
+    def _openrouter_fallback(self, messages: list[dict]) -> str:
+        if self.openrouter_client:
+            logger.warning("No Gemini model answered. Falling back to OpenRouter...")
+            try:
+                return self._call_openrouter(messages)
+            except Exception as e:
+                logger.error("OpenRouter also failed: %s", e)
+                raise
+
+        raise RuntimeError("No LLM provider succeeded (Gemini models and OpenRouter failed or not configured).")
+
+    # --- Public API -----------------------------------------------------
+
     def stream_response(self, messages: list[dict]):
         """Yield the reply in pieces as it is generated.
 
-        Gemini is streamed. If it fails before producing any text, the
-        OpenRouter fallback is used, returned as a single piece because its
-        reasoning cleanup needs the full text.
+        Gemini models are tried in order and streamed. A model that fails
+        before producing any text is skipped for the next one. The OpenRouter
+        fallback is returned as a single piece because its reasoning cleanup
+        needs the full text.
         """
-        if self.gemini_client:
+        for model, options in self._available_gemini_models():
             produced_text = False
             try:
-                stream = self.gemini_client.chat.completions.create(
-                    model=self.gemini_model,
-                    messages=messages,
-                    max_tokens=1500,
-                    temperature=0.2,
-                    stream=True,
-                    **self.gemini_options,
-                )
-                for chunk in stream:
+                for chunk in self._gemini_request(model, options, messages, stream=True):
                     if not chunk.choices:
                         continue
                     delta = chunk.choices[0].delta.content
@@ -117,37 +180,21 @@ class LLMService:
                     return
             except Exception as e:
                 if produced_text:
-                    # Can't fall back mid-answer without repeating text
+                    # Can't switch models mid-answer without repeating text
                     raise
-                logger.warning("Gemini streaming failed (%s). Falling back to OpenRouter...", e)
+                self._gemini_failed(model, e)
 
-        if self.openrouter_client:
-            try:
-                yield self._call_openrouter(messages)
-                return
-            except Exception as e:
-                logger.error("OpenRouter also failed: %s", e)
-                raise
-
-        raise RuntimeError("No LLM provider succeeded (both Gemini and OpenRouter failed or not configured).")
+        yield self._openrouter_fallback(messages)
 
     def generate_response(self, messages: list[dict]) -> str:
         """Generate a reply for an OpenAI-style message list (system, history, user)."""
-        # Step 1: Try Gemini first
-        if self.gemini_client:
+        for model, options in self._available_gemini_models():
             try:
-                content = self._call_gemini(messages)
+                response = self._gemini_request(model, options, messages, stream=False)
+                content = response.choices[0].message.content or ""
                 if content:
                     return content.strip()
             except Exception as e:
-                logger.warning("Gemini failed or out of quota (%s). Falling back to OpenRouter...", e)
+                self._gemini_failed(model, e)
 
-        # Step 2: Fallback to OpenRouter
-        if self.openrouter_client:
-            try:
-                return self._call_openrouter(messages)
-            except Exception as e:
-                logger.error("OpenRouter also failed: %s", e)
-                raise
-
-        raise RuntimeError("No LLM provider succeeded (both Gemini and OpenRouter failed or not configured).")
+        return self._openrouter_fallback(messages)

@@ -79,7 +79,8 @@ Located in `backend/.env` (not committed — copy `backend/.env.example` to `bac
 ```env
 # Primary LLM: Google Gemini (Fast, ~1s responses, 1500 free requests/day)
 GEMINI_API_KEY=AIzaSy...
-GEMINI_MODEL=gemini-3.6-flash
+# Tried in order; a model out of quota (429) is skipped. ":effort" sets its reasoning level
+GEMINI_MODEL=gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash:low
 
 # Fallback LLM: OpenRouter (Takes over automatically if Gemini quota runs out)
 OPENROUTER_API_KEY=sk-or-v1-...

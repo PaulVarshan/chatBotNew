@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.llm_service import LLMService
+from app.services.llm_service import LLMService, parse_gemini_models
 
 MESSAGES = [{"role": "user", "content": "hi"}]
 
@@ -15,61 +15,144 @@ def stream_chunks(*pieces):
     return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=p))]) for p in pieces]
 
 
+class ApiError(Exception):
+    def __init__(self, status_code, message=""):
+        super().__init__(f"Error code: {status_code} - {message}")
+        self.status_code = status_code
+
+
 class FakeClient:
-    def __init__(self, result=None, error=None):
-        self.result, self.error = result, error
+    """Returns/raises per model name; records every call."""
+
+    def __init__(self, results):
+        self.results = results  # model -> result, or exception to raise
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
-        self.calls = 0
+        self.calls = []
 
     def create(self, **kwargs):
-        self.calls += 1
-        if self.error:
-            raise self.error
-        return self.result
+        self.calls.append(kwargs)
+        result = self.results[kwargs["model"]]
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
-def make_service(gemini, openrouter):
+def make_service(gemini=None, openrouter=None, models="g1,g2", clock=None):
     service = LLMService.__new__(LLMService)
-    service.gemini_client, service.gemini_model = gemini, "gemini-test"
-    service.gemini_options = {}
+    service.gemini_client = gemini
+    service.gemini_models = parse_gemini_models(models, "minimal")
+    service._cooldown_until = {}
+    service._cooldown_lock = __import__("threading").Lock()
+    service._clock = clock or (lambda: 1000.0)
     service.openrouter_client, service.openrouter_model = openrouter, "other-test"
     return service
 
 
-def test_uses_gemini_when_it_works():
-    openrouter = FakeClient(completion("from openrouter"))
-    service = make_service(FakeClient(completion("from gemini")), openrouter)
-
-    assert service.generate_response(MESSAGES) == "from gemini"
-    assert openrouter.calls == 0
+DAILY_429 = ApiError(429, "quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' Please retry in 48.7s.")
+MINUTE_429 = ApiError(429, "quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' Please retry in 12.5s.")
 
 
-def test_falls_back_to_openrouter_when_gemini_fails():
-    service = make_service(
-        FakeClient(error=RuntimeError("quota")),
-        FakeClient(completion("<think>hmm</think>from openrouter")),
-    )
+def test_parse_gemini_models():
+    assert parse_gemini_models("a, b:low ,c:none,", "minimal") == [
+        ("a", {"reasoning_effort": "minimal"}),
+        ("b", {"reasoning_effort": "low"}),
+        ("c", {}),
+    ]
+    assert parse_gemini_models("a", "") == [("a", {})]
+
+
+def test_uses_first_gemini_model_when_it_works():
+    gemini = FakeClient({"g1": completion("from g1"), "g2": completion("from g2")})
+    openrouter = FakeClient({"other-test": completion("from openrouter")})
+    service = make_service(gemini, openrouter)
+
+    assert service.generate_response(MESSAGES) == "from g1"
+    assert [c["model"] for c in gemini.calls] == ["g1"]
+    assert gemini.calls[0]["reasoning_effort"] == "minimal"
+    assert openrouter.calls == []
+
+
+def test_quota_error_moves_to_next_model_and_skips_it_later():
+    gemini = FakeClient({"g1": DAILY_429, "g2": completion("from g2")})
+    service = make_service(gemini)
+
+    assert service.generate_response(MESSAGES) == "from g2"
+    assert service.generate_response(MESSAGES) == "from g2"
+    # g1 was only tried once: it's in cooldown for the second request
+    assert [c["model"] for c in gemini.calls] == ["g1", "g2", "g2"]
+
+
+def test_per_minute_limit_cooldown_uses_retry_hint():
+    now = [1000.0]
+    gemini = FakeClient({"g1": MINUTE_429, "g2": completion("from g2")})
+    service = make_service(gemini, clock=lambda: now[0])
+
+    service.generate_response(MESSAGES)
+    assert service._cooldown_until["g1"] == pytest.approx(1012.5)
+
+    now[0] = 1013.0
+    gemini.results["g1"] = completion("g1 is back")
+    assert service.generate_response(MESSAGES) == "g1 is back"
+
+
+def test_daily_quota_cooldown_is_an_hour():
+    service = make_service(FakeClient({"g1": DAILY_429, "g2": completion("ok")}))
+    service.generate_response(MESSAGES)
+
+    assert service._cooldown_until["g1"] == pytest.approx(1000.0 + 3600)
+
+
+def test_temporary_errors_do_not_cool_down():
+    gemini = FakeClient({"g1": ApiError(503, "overloaded"), "g2": completion("from g2")})
+    service = make_service(gemini)
+
+    assert service.generate_response(MESSAGES) == "from g2"
+    assert "g1" not in service._cooldown_until
+
+
+def test_per_model_reasoning_effort():
+    gemini = FakeClient({"g1": DAILY_429, "g2": completion("ok")})
+    service = make_service(gemini, models="g1,g2:low")
+    service.generate_response(MESSAGES)
+
+    assert gemini.calls[1]["reasoning_effort"] == "low"
+
+
+def test_falls_back_to_openrouter_when_all_gemini_models_fail():
+    gemini = FakeClient({"g1": DAILY_429, "g2": ApiError(400, "Thinking level MINIMAL is not supported")})
+    openrouter = FakeClient({"other-test": completion("<think>hmm</think>from openrouter")})
+    service = make_service(gemini, openrouter)
 
     assert service.generate_response(MESSAGES) == "from openrouter"
 
 
-def test_raises_when_both_fail():
-    service = make_service(FakeClient(error=RuntimeError("a")), FakeClient(error=RuntimeError("b")))
+def test_raises_when_everything_fails():
+    service = make_service(
+        FakeClient({"g1": DAILY_429, "g2": DAILY_429}),
+        FakeClient({"other-test": ApiError(500, "down")}),
+    )
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(Exception):
         service.generate_response(MESSAGES)
 
 
 def test_stream_yields_gemini_pieces():
-    service = make_service(FakeClient(stream_chunks("Hel", "lo", None)), None)
+    service = make_service(FakeClient({"g1": stream_chunks("Hel", "lo", None)}), models="g1")
 
     assert list(service.stream_response(MESSAGES)) == ["Hel", "lo"]
 
 
-def test_stream_falls_back_before_any_text():
+def test_stream_moves_to_next_model_before_any_text():
+    gemini = FakeClient({"g1": DAILY_429, "g2": stream_chunks("from ", "g2")})
+    service = make_service(gemini)
+
+    assert list(service.stream_response(MESSAGES)) == ["from ", "g2"]
+
+
+def test_stream_falls_back_to_openrouter_as_one_piece():
     service = make_service(
-        FakeClient(error=RuntimeError("quota")),
-        FakeClient(completion("fallback answer")),
+        FakeClient({"g1": DAILY_429, "g2": DAILY_429}),
+        FakeClient({"other-test": completion("fallback answer")}),
     )
 
     assert list(service.stream_response(MESSAGES)) == ["fallback answer"]

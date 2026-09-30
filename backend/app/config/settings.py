@@ -24,10 +24,17 @@ EMBEDDING_THREADS = int(os.getenv("EMBEDDING_THREADS", "1"))
 
 # Primary LLM: Google Gemini
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-# Thinking models answer much faster with little reasoning: "minimal" cut the
-# first token from ~5s to ~1.6s on gemini-3.6-flash. Leave empty for models
-# that do not support it.
+# Models tried in order; each has its own free-tier quota, and one that
+# returns 429 is skipped until it recovers. Optional ":effort" per model sets
+# its reasoning level (":none" to omit). Measured first-text latency:
+# 3.5-flash-lite 1.1s, 3.1-flash-lite 1.4s, 3.6-flash ~2s (only 20/day free),
+# 3.8-flash 5.5s (rejects "minimal", needs "low").
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash:low",
+)
+# Default reasoning level for models without ":effort". "minimal" cut
+# gemini-3.6-flash's first token from ~5s to ~1.6s.
 GEMINI_REASONING_EFFORT = os.getenv("GEMINI_REASONING_EFFORT", "minimal")
 
 # Fallback LLM: OpenRouter
