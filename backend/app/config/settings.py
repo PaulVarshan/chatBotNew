@@ -23,7 +23,19 @@ RAG_MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "0.78"))
 EMBEDDING_THREADS = int(os.getenv("EMBEDDING_THREADS", "1"))
 
 # Primary LLM: Google Gemini
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+def _gemini_api_keys() -> list[str]:
+    # GEMINI_API_KEY, then GEMINI_API_KEY_2 ... _9. Quotas are per Google
+    # project, so extra keys only help if they come from different projects.
+    keys = []
+    for name in ["GEMINI_API_KEY"] + [f"GEMINI_API_KEY_{i}" for i in range(2, 10)]:
+        for key in (os.getenv(name) or "").split(","):
+            if key.strip() and key.strip() not in keys:
+                keys.append(key.strip())
+    return keys
+
+
+GEMINI_API_KEYS = _gemini_api_keys()
+GEMINI_API_KEY = GEMINI_API_KEYS[0] if GEMINI_API_KEYS else None
 # Models tried in order; each has its own free-tier quota, and one that
 # returns 429 is skipped until it recovers. Optional ":effort" per model sets
 # its reasoning level (":none" to omit). Measured first-text latency:

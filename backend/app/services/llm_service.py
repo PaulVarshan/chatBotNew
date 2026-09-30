@@ -6,7 +6,7 @@ import time
 from openai import OpenAI
 
 from app.config.settings import (
-    GEMINI_API_KEY,
+    GEMINI_API_KEYS,
     GEMINI_MODEL,
     GEMINI_REASONING_EFFORT,
     OPENROUTER_API_KEY,
@@ -57,20 +57,23 @@ class LLMService:
     def __init__(self):
         # Checked here rather than at import so tools that don't call the LLM
         # (the indexer, the Docker build) work without keys
-        if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
+        if not GEMINI_API_KEYS and not OPENROUTER_API_KEY:
             raise ValueError("Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is set (.env or host secrets)")
 
-        # 1. Primary: Google Gemini (using Google's official OpenAI-compatible endpoint)
-        self.gemini_client = None
-        if GEMINI_API_KEY:
-            self.gemini_client = OpenAI(
+        # 1. Primary: Google Gemini (using Google's official OpenAI-compatible
+        # endpoint). One client per key; each key's project has its own quota.
+        self.gemini_clients = [
+            OpenAI(
                 base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-                api_key=GEMINI_API_KEY,
+                api_key=key,
                 timeout=LLM_TIMEOUT_SECONDS,
                 max_retries=LLM_MAX_RETRIES,
             )
+            for key in GEMINI_API_KEYS
+        ]
         self.gemini_models = parse_gemini_models(GEMINI_MODEL, GEMINI_REASONING_EFFORT)
-        self._cooldown_until: dict[str, float] = {}
+        # (key number, model) -> time until which it is skipped
+        self._cooldown_until: dict[tuple[int, str], float] = {}
         self._cooldown_lock = threading.Lock()
         self._clock = time.monotonic
 
@@ -87,27 +90,29 @@ class LLMService:
 
     # --- Gemini model rotation ------------------------------------------
 
-    def _available_gemini_models(self) -> list[tuple[str, dict]]:
-        if not self.gemini_client:
-            return []
+    def _available_gemini_models(self) -> list[tuple[int, str, dict]]:
+        """(key number, model, options) to try, fastest model first across all keys."""
         now = self._clock()
         with self._cooldown_lock:
             return [
-                (name, options) for name, options in self.gemini_models
-                if self._cooldown_until.get(name, 0) <= now
+                (key, name, options)
+                for name, options in self.gemini_models
+                for key in range(len(self.gemini_clients))
+                if self._cooldown_until.get((key, name), 0) <= now
             ]
 
-    def _gemini_failed(self, model: str, error: Exception):
+    def _gemini_failed(self, key: int, model: str, error: Exception):
+        # Keys are logged by number, never by value
         cooldown = _cooldown_for(error)
         if cooldown:
             with self._cooldown_lock:
-                self._cooldown_until[model] = self._clock() + cooldown
-            logger.warning("Gemini %s failed (%s). Skipping it for %ds.", model, error, cooldown)
+                self._cooldown_until[(key, model)] = self._clock() + cooldown
+            logger.warning("Gemini %s (key %d) failed (%s). Skipping it for %ds.", model, key + 1, error, cooldown)
         else:
-            logger.warning("Gemini %s failed (%s). Trying the next model.", model, error)
+            logger.warning("Gemini %s (key %d) failed (%s). Trying the next option.", model, key + 1, error)
 
-    def _gemini_request(self, model: str, options: dict, messages: list[dict], stream: bool):
-        return self.gemini_client.chat.completions.create(
+    def _gemini_request(self, key: int, model: str, options: dict, messages: list[dict], stream: bool):
+        return self.gemini_clients[key].chat.completions.create(
             model=model,
             messages=messages,
             max_tokens=1500,
@@ -166,10 +171,10 @@ class LLMService:
         fallback is returned as a single piece because its reasoning cleanup
         needs the full text.
         """
-        for model, options in self._available_gemini_models():
+        for key, model, options in self._available_gemini_models():
             produced_text = False
             try:
-                for chunk in self._gemini_request(model, options, messages, stream=True):
+                for chunk in self._gemini_request(key, model, options, messages, stream=True):
                     if not chunk.choices:
                         continue
                     delta = chunk.choices[0].delta.content
@@ -182,19 +187,19 @@ class LLMService:
                 if produced_text:
                     # Can't switch models mid-answer without repeating text
                     raise
-                self._gemini_failed(model, e)
+                self._gemini_failed(key, model, e)
 
         yield self._openrouter_fallback(messages)
 
     def generate_response(self, messages: list[dict]) -> str:
         """Generate a reply for an OpenAI-style message list (system, history, user)."""
-        for model, options in self._available_gemini_models():
+        for key, model, options in self._available_gemini_models():
             try:
-                response = self._gemini_request(model, options, messages, stream=False)
+                response = self._gemini_request(key, model, options, messages, stream=False)
                 content = response.choices[0].message.content or ""
                 if content:
                     return content.strip()
             except Exception as e:
-                self._gemini_failed(model, e)
+                self._gemini_failed(key, model, e)
 
         return self._openrouter_fallback(messages)

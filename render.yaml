@@ -17,6 +17,9 @@ services:
       # sync: false → Render asks you for the value when you create the Blueprint
       - key: GEMINI_API_KEY
         sync: false
+      # Optional: a key from a different Google project (separate free quota)
+      - key: GEMINI_API_KEY_2
+        sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: CORS_ORIGINS

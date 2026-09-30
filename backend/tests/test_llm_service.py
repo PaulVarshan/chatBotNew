@@ -39,7 +39,8 @@ class FakeClient:
 
 def make_service(gemini=None, openrouter=None, models="g1,g2", clock=None):
     service = LLMService.__new__(LLMService)
-    service.gemini_client = gemini
+    # gemini: one fake client, a list of them (one per key), or None
+    service.gemini_clients = gemini if isinstance(gemini, list) else ([gemini] if gemini else [])
     service.gemini_models = parse_gemini_models(models, "minimal")
     service._cooldown_until = {}
     service._cooldown_lock = __import__("threading").Lock()
@@ -88,7 +89,7 @@ def test_per_minute_limit_cooldown_uses_retry_hint():
     service = make_service(gemini, clock=lambda: now[0])
 
     service.generate_response(MESSAGES)
-    assert service._cooldown_until["g1"] == pytest.approx(1012.5)
+    assert service._cooldown_until[(0, "g1")] == pytest.approx(1012.5)
 
     now[0] = 1013.0
     gemini.results["g1"] = completion("g1 is back")
@@ -99,7 +100,7 @@ def test_daily_quota_cooldown_is_an_hour():
     service = make_service(FakeClient({"g1": DAILY_429, "g2": completion("ok")}))
     service.generate_response(MESSAGES)
 
-    assert service._cooldown_until["g1"] == pytest.approx(1000.0 + 3600)
+    assert service._cooldown_until[(0, "g1")] == pytest.approx(1000.0 + 3600)
 
 
 def test_temporary_errors_do_not_cool_down():
@@ -107,7 +108,7 @@ def test_temporary_errors_do_not_cool_down():
     service = make_service(gemini)
 
     assert service.generate_response(MESSAGES) == "from g2"
-    assert "g1" not in service._cooldown_until
+    assert (0, "g1") not in service._cooldown_until
 
 
 def test_per_model_reasoning_effort():
@@ -156,3 +157,24 @@ def test_stream_falls_back_to_openrouter_as_one_piece():
     )
 
     assert list(service.stream_response(MESSAGES)) == ["fallback answer"]
+
+
+def test_second_key_is_tried_for_the_same_model_first():
+    # Fastest model on every key before falling to a slower model
+    key1 = FakeClient({"g1": DAILY_429, "g2": completion("key1 g2")})
+    key2 = FakeClient({"g1": completion("key2 g1"), "g2": completion("key2 g2")})
+    service = make_service([key1, key2])
+
+    assert service.generate_response(MESSAGES) == "key2 g1"
+    assert service.generate_response(MESSAGES) == "key2 g1"
+    assert [c["model"] for c in key1.calls] == ["g1"]  # skipped once in cooldown
+
+
+def test_quota_is_tracked_per_key():
+    key1 = FakeClient({"g1": DAILY_429, "g2": completion("ok")})
+    key2 = FakeClient({"g1": completion("key2 g1"), "g2": completion("ok")})
+    service = make_service([key1, key2])
+    service.generate_response(MESSAGES)
+
+    assert (0, "g1") in service._cooldown_until
+    assert (1, "g1") not in service._cooldown_until
