@@ -18,6 +18,9 @@ CHROMA_DB_DIR = BASE_DIR / "knowledge_base" / "chroma_db"
 # all 20 test questions (top 4: 19), so 6 leaves some margin.
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "6"))
 RAG_MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "0.78"))
+# ONNX threads for embeddings. 1 is fastest on small/shared CPUs (free hosts);
+# raise it only on a machine with dedicated cores.
+EMBEDDING_THREADS = int(os.getenv("EMBEDDING_THREADS", "1"))
 
 # Primary LLM: Google Gemini
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
