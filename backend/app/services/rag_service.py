@@ -1,5 +1,5 @@
 from app.ai.retriever import Retriever
-from app.config.settings import RAG_MAX_DISTANCE, RAG_TOP_K
+from app.config.settings import RAG_KEYWORD_MAX_DISTANCE, RAG_MAX_DISTANCE, RAG_TOP_K
 from app.services.llm_service import LLMService
 
 
@@ -26,15 +26,42 @@ class RAGService:
         self.retriever = Retriever()
         self.llm_service = LLMService()
 
-    def _build_search_query(self, question: str, history: list[dict]) -> str:
-        # Follow-ups like "how much does it cost?" need the previous question
-        # for retrieval to find the right topic.
-        previous_user_messages = [
-            m["content"] for m in history if m["role"] == "user"
-        ]
+    def _search(self, question: str, history: list[dict]) -> list[dict]:
+        """Find relevant chunks for the question, using the conversation for follow-ups.
+
+        Searches the question alone and, if there is a previous question, the
+        two combined. Follow-ups like "how much does it cost?" need the earlier
+        topic, but searching only the combined text made topic changes fail:
+        after a visa question, "tell me about tuk tuks" found visa chunks.
+        """
+        queries = [question]
+        previous_user_messages = [m["content"] for m in history if m["role"] == "user"]
         if previous_user_messages:
-            return f"{previous_user_messages[-1]}\n{question}"
-        return question
+            queries.append(f"{previous_user_messages[-1]}\n{question}")
+
+        ranked_lists = [
+            self.retriever.retrieve(
+                query,
+                n_results=RAG_TOP_K,
+                max_distance=RAG_MAX_DISTANCE,
+                keyword_max_distance=RAG_KEYWORD_MAX_DISTANCE,
+            )
+            for query in queries
+        ]
+
+        # Alternate between the lists (question-alone first) rather than
+        # sorting by distance: the combined query can match the old topic so
+        # strongly that it would crowd out the new one. With both topics in
+        # the context, the LLM picks the right one from the conversation.
+        merged, seen = [], set()
+        for rank in range(RAG_TOP_K):
+            for results in ranked_lists:
+                if rank < len(results):
+                    key = (results[rank]["source"], results[rank]["chunk_id"])
+                    if key not in seen:
+                        seen.add(key)
+                        merged.append(results[rank])
+        return merged[:RAG_TOP_K]
 
     def prepare(self, question: str, history: list[dict] | None = None):
         """Retrieve context and build the LLM messages.
@@ -44,11 +71,7 @@ class RAGService:
         """
         history = history or []
 
-        results = self.retriever.retrieve(
-            self._build_search_query(question, history),
-            n_results=RAG_TOP_K,
-            max_distance=RAG_MAX_DISTANCE
-        )
+        results = self._search(question, history)
 
         if not results:
             return None, []

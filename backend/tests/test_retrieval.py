@@ -43,3 +43,54 @@ def test_monthly_budget_question_retrieves_a_budget_total(retriever):
 
     sections = [r["section"] for r in results]
     assert any("Average Budget" in s or "Quick Budget" in s for s in sections)
+
+
+# --- keyword rescue and topic changes ----------------------------------------
+
+from app.ai.retriever import keywords
+from app.config.settings import RAG_KEYWORD_MAX_DISTANCE
+from app.services.rag_service import RAGService
+
+
+def test_keywords_normalise_plurals_and_drop_filler():
+    assert keywords("can u tell me about Tuk-Tuks?") == {"tuk"}
+    assert keywords("What's the visa fees") == {"visa", "fee"}
+
+
+@pytest.mark.parametrize("question", [
+    "can u tell me about tuk tuks",
+    "tuk tuks",
+    "whats the deal with pickme",
+    "trains?",
+    "overstay penalty",
+])
+def test_casual_questions_with_rare_terms_are_answered(retriever, question):
+    # Regression: these scored just past RAG_MAX_DISTANCE and got "not enough information"
+    results = retriever.retrieve(
+        question, n_results=RAG_TOP_K, max_distance=RAG_MAX_DISTANCE,
+        keyword_max_distance=RAG_KEYWORD_MAX_DISTANCE,
+    )
+    assert results
+
+
+@pytest.fixture(scope="module")
+def rag(retriever):
+    service = RAGService.__new__(RAGService)  # retrieval only, no LLM
+    service.retriever = retriever
+    return service
+
+
+VISA_HISTORY = [
+    {"role": "user", "content": "How can I extend my visa?"},
+    {"role": "assistant", "content": "Apply online before your 30 days end."},
+]
+
+
+def test_topic_change_finds_the_new_topic_first(rag):
+    results = rag._search("can u tell me about tuk tuks", VISA_HISTORY)
+    assert "Transportation" in results[0]["section"]
+
+
+def test_vague_follow_up_still_finds_the_previous_topic(rag):
+    sections = [r["section"] for r in rag._search("how much does it cost?", VISA_HISTORY)]
+    assert any("Visa" in s for s in sections)
