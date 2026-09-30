@@ -1,59 +1,44 @@
 # Deploying EPBot
 
-- **Backend** (FastAPI + RAG) → **Hugging Face Spaces** (free, Docker)
+- **Backend** (FastAPI + RAG) → **Render** (free web service, Docker)
 - **Frontend** (React/Vite) → **Vercel** (free)
 
-Total time the first time: about 30 minutes, most of it waiting for the first build.
+The first time takes about 20–30 minutes. Free-tier terms change, so check
+Render's and Vercel's pricing pages if anything below looks different.
 
 ---
 
 ## Before you start
 
-- [ ] **Rotate your API keys** if they were ever committed. Create new ones in
+- [ ] **Rotate your API keys** if they were ever committed or shared. Create new ones in
       [Google AI Studio](https://aistudio.google.com/apikey) and
       [OpenRouter](https://openrouter.ai/keys), delete the old ones, and update your local `backend/.env`.
-- [ ] Your latest code is pushed to GitHub (Vercel deploys from there).
+- [ ] Your latest code is pushed to GitHub (both Render and Vercel deploy from there).
 
 ---
 
-## Part 1 — Backend on Hugging Face Spaces
+## Part 1 — Backend on Render
 
-### 1. Create an account and a token
-1. Sign up at [huggingface.co](https://huggingface.co/join).
-2. Go to **Settings → Access Tokens → Create new token**, type **Write**, name it `epbot-deploy`. Copy it.
-3. Log in from the `backend/` folder in PowerShell and paste the token when asked:
-   ```powershell
-   cd d:\aiesec\chatBotNew\backend
-   .\.venv\Scripts\hf.exe auth login
-   ```
+### 1. Create the service
+1. Sign up at [render.com](https://dashboard.render.com/register) **with your GitHub account**.
+2. Click **New → Blueprint**.
+3. Connect GitHub if asked and pick the **`chatBotNew`** repository.
+   Render finds [`render.yaml`](render.yaml) and shows one service, **`epbot-api`** (free).
+4. Render asks for three values:
 
-### 2. Deploy
-```powershell
-.\.venv\Scripts\python.exe deploy\deploy_hf_space.py YOUR_HF_USERNAME/epbot
-```
-This creates the Space (Docker, free CPU) if needed and uploads only what the
-image needs — never `.env`. Add `--dry-run` first if you want to see the file list.
+   | Name | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | your **new** Gemini key |
+   | `OPENROUTER_API_KEY` | your **new** OpenRouter key |
+   | `CORS_ORIGINS` | `http://localhost:5173` for now — you'll change it in Part 3 |
 
-The script prints three links: the commit, the **build logs**, and your **API URL**
-(`https://YOUR_HF_USERNAME-epbot.hf.space`).
+5. Click **Apply** (or **Deploy Blueprint**).
 
-### 3. Add the secrets
-On the Space page → **Settings → Variables and secrets**:
-
-| Type | Name | Value |
-|---|---|---|
-| Secret | `GEMINI_API_KEY` | your new Gemini key |
-| Secret | `OPENROUTER_API_KEY` | your new OpenRouter key |
-| Variable | `GEMINI_MODEL` | `gemini-3.6-flash` |
-| Variable | `CORS_ORIGINS` | leave for now — set in Part 3 |
-
-Saving secrets restarts the Space automatically.
-
-### 4. Wait for the build and check it
-- The first build takes ~5–10 minutes (watch the **Logs** tab). Later builds are faster.
-- When the status turns **Running**, open `https://YOUR_HF_USERNAME-epbot.hf.space/health`
-  → should show `{"status":"healthy"}`.
-- `https://YOUR_HF_USERNAME-epbot.hf.space/docs` lets you try `/api/chat` directly.
+### 2. Wait for the build and check it
+- Open the service → **Logs**. The first build takes ~3–6 minutes.
+- When it says **Live**, copy the URL at the top, e.g. `https://epbot-api.onrender.com`.
+- Open `https://epbot-api.onrender.com/health` → should show `{"status":"healthy"}`.
+- `https://epbot-api.onrender.com/docs` lets you try `/api/chat` directly.
 
 ---
 
@@ -64,7 +49,7 @@ Saving secrets restarts the Space automatically.
 3. Configure:
    - **Root Directory:** `frontend`
    - **Framework Preset:** Vite (detected automatically)
-   - **Environment Variables:** `VITE_API_URL` = `https://YOUR_HF_USERNAME-epbot.hf.space`
+   - **Environment Variables:** `VITE_API_URL` = your Render URL, e.g. `https://epbot-api.onrender.com`
      (no trailing slash)
 4. Click **Deploy**. You get a URL like `https://epbot-xyz.vercel.app`.
 
@@ -77,12 +62,12 @@ Saving secrets restarts the Space automatically.
 
 The backend only answers browsers coming from allowed origins.
 
-1. In the Space → **Settings → Variables and secrets**, set the variable
-   `CORS_ORIGINS` = your Vercel URL, e.g. `https://epbot-xyz.vercel.app`
-   (several allowed: separate with commas, no trailing slashes).
+1. In Render → `epbot-api` → **Environment**, edit `CORS_ORIGINS` = your Vercel URL,
+   e.g. `https://epbot-xyz.vercel.app` (several allowed: separate with commas, no trailing slashes).
 2. Optional — to also allow Vercel preview deployments, add
-   `CORS_ORIGIN_REGEX` = `https://epbot-.*\.vercel\.app` (adjust the project name).
-3. The Space restarts. Open your Vercel URL and ask a question. 🎉
+   `CORS_ORIGIN_REGEX` = `https://epbot-.*\.vercel\.app` (adjust to your project name).
+3. **Save Changes** — Render redeploys automatically (~1–2 min).
+4. Open your Vercel URL and ask a question. 🎉
 
 ---
 
@@ -90,26 +75,28 @@ The backend only answers browsers coming from allowed origins.
 
 | Changed | Do this |
 |---|---|
-| Backend code or knowledge base (`backend/`) | Run the deploy command from Part 1 step 2 again |
+| Backend code or knowledge base (`backend/`) | `git push` — Render rebuilds automatically |
 | Frontend (`frontend/`) | `git push` — Vercel redeploys automatically |
-| Secrets / settings | Edit in the Space settings (restarts automatically) |
+| Secrets / settings | Render → Environment (redeploys automatically) |
 
 ---
 
 ## Limits and behaviour
 
-- **Sleeping:** a free Space sleeps after ~48 h with no visitors. The next visitor waits
-  1–2 minutes while it wakes up and loads the model.
-- **Rate limits** (change via Space variables; `0` disables):
+- **Sleeping:** a free Render service sleeps after ~15 minutes without requests. The next
+  visitor waits roughly 30–60 seconds while it wakes up. Before a demo or test session,
+  open the `/health` URL once to wake it.
+- **Memory:** the backend uses ~130 MB idle and ~265 MB while answering — well inside
+  the free 512 MB.
+- **Rate limits** (change in Render → Environment; `0` disables):
   | Variable | Default | Meaning |
   |---|---|---|
   | `RATE_LIMIT_PER_MINUTE` | 10 | messages per minute per visitor |
   | `RATE_LIMIT_PER_DAY` | 100 | messages per day per visitor |
   | `RATE_LIMIT_TOTAL_PER_DAY` | 1000 | messages per day for everyone combined — protects your API quota |
 
-  Counts reset when the Space restarts.
-- **The Space's code is public** (needed so the frontend can reach it). That's fine —
-  no secrets are in the code.
+  Counts reset when the service restarts or sleeps. If testers share one Wi-Fi network they
+  may look like one visitor — raise the per-visitor limits for the session.
 
 ---
 
@@ -117,11 +104,11 @@ The backend only answers browsers coming from allowed origins.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| Frontend says "Unable to connect to backend server" | Space is sleeping or building — open the `/health` URL and wait. Check `VITE_API_URL` has no typo and no trailing slash. |
+| Frontend says "Unable to connect to backend server" | Render service is asleep or deploying — open the `/health` URL and wait. Check `VITE_API_URL` has no typo and no trailing slash. |
 | Browser console shows a **CORS** error | `CORS_ORIGINS` doesn't exactly match the Vercel URL (`https://`, no trailing `/`). |
-| Every answer is "Sorry, I'm having trouble reaching my AI service" | Secrets missing or wrong — check Space **Logs** for `Neither GEMINI_API_KEY nor OPENROUTER_API_KEY` or 401 errors. |
-| "You're sending messages too quickly" | Rate limit — raise `RATE_LIMIT_PER_MINUTE` if testers share one network. |
-| Build fails in the Space | Open the **Logs → Build** tab; the last lines show the error. |
+| Every answer is "Sorry, I'm having trouble reaching my AI service" | Keys missing or wrong — check Render **Logs** for `Neither GEMINI_API_KEY nor OPENROUTER_API_KEY` or 401 errors. |
+| "You're sending messages too quickly" | Rate limit — raise `RATE_LIMIT_PER_MINUTE`. |
+| Build fails on Render | Open **Logs** (or **Events → the failed deploy**); the last lines show the error. |
 
 ### Testing the image locally (optional, needs Docker Desktop)
 ```powershell

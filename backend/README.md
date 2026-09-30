@@ -1,6 +1,6 @@
 # AIESEC IGV Chatbot Backend — Quickstart Guide
 
-> Hosting it for others? See [DEPLOYMENT.md](../DEPLOYMENT.md) (Hugging Face Spaces + Vercel).
+> Hosting it for others? See [DEPLOYMENT.md](../DEPLOYMENT.md) (Render + Vercel).
 
 ## 1. Start the Application
 
@@ -66,7 +66,7 @@ ChromaDB collection from scratch, so removed text doesn't linger.
    split further by subsection/paragraph if longer than 1500 characters. Each chunk
    starts with its heading path (e.g. `Visa Extension > Deadline`).
 2. The question (plus the previous question, for follow-ups) is embedded with
-   `all-MiniLM-L6-v2` and the 6 closest chunks are fetched (cosine distance).
+   `all-MiniLM-L6-v2` (run with ONNX Runtime, no PyTorch) and the 6 closest chunks are fetched (cosine distance).
 3. Chunks farther than `RAG_MAX_DISTANCE` (0.78) are dropped. If nothing is left, the bot
    says it doesn't have that information without calling the LLM.
 4. The remaining chunks' section titles are returned as `sources` and shown under the answer.

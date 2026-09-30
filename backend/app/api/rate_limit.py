@@ -1,6 +1,6 @@
 """In-memory rate limiting for the chat endpoints.
 
-Good enough for a single server process (one Hugging Face Space). Counts
+Good enough for a single server process (one free-tier instance). Counts
 reset when the server restarts; use Redis or similar if you ever run
 several instances.
 """
@@ -19,7 +19,7 @@ from app.config.settings import (
 
 
 def client_ip(request: Request) -> str:
-    # Behind a proxy (Hugging Face, Vercel, ...) the real client is the first
+    # Behind a proxy (Render, Cloud Run, ...) the real client is the first
     # X-Forwarded-For entry. Clients can fake this header to dodge the per-IP
     # limits, which is why there is also a global daily cap.
     forwarded = request.headers.get("x-forwarded-for")

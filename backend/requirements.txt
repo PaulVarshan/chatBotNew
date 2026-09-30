@@ -1,12 +1,11 @@
 # Direct dependencies, pinned to the versions this app is tested with.
-# pip resolves the transitive ones. torch is also required (via
-# sentence-transformers); the Dockerfile installs its CPU-only build first.
+# pip resolves the transitive ones. Embeddings run on ONNX Runtime, which
+# chromadb installs — no PyTorch needed.
 chromadb==1.5.9
 fastapi==0.141.1
 langgraph==1.2.11
+numpy==2.5.3
 openai==3.8.0
 pydantic==2.13.5
 python-dotenv==1.2.3
-sentence-transformers==6.0.1
-torch==2.14.0
 uvicorn[standard]==0.52.4

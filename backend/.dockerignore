@@ -13,6 +13,5 @@ knowledge_base/chroma_db/
 
 # Not needed at runtime
 tests/
-deploy/
 pytest.ini
 requirements-dev.txt
