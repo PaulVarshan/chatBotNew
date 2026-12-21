@@ -1,7 +1,7 @@
 import React from 'react';
-import { Menu, SquarePen, ChevronDown } from 'lucide-react';
+import { Menu, SquarePen, ChevronDown, Shield } from 'lucide-react';
 
-export default function Header({ onNewChat, messageCount }) {
+export default function Header({ onNewChat, messageCount, onOpenAdmin }) {
   return (
     <header className="app-header">
       <div className="header-left">
@@ -17,6 +17,16 @@ export default function Header({ onNewChat, messageCount }) {
       </div>
 
       <div className="header-right">
+        {onOpenAdmin && (
+          <button
+            className="icon-btn admin-nav-btn"
+            onClick={onOpenAdmin}
+            title="Admin panel"
+            aria-label="Open admin panel"
+          >
+            <Shield size={18} />
+          </button>
+        )}
         {messageCount > 0 && (
           <button 
             className="icon-btn new-chat-btn" 

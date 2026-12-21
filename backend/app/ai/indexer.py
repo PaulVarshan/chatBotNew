@@ -17,13 +17,13 @@ def rebuild_index() -> int:
     documents = KnowledgeBaseLoader().load_documents()
     chunks = DocumentChunker().chunk_documents(documents)
 
-    embeddings = EmbeddingService().generate_embeddings(
-        [chunk["content"] for chunk in chunks]
-    )
-
     vector_store = VectorStore()
     vector_store.reset()
-    vector_store.add_documents(chunks, embeddings)
+    if chunks:
+        embeddings = EmbeddingService().generate_embeddings(
+            [chunk["content"] for chunk in chunks]
+        )
+        vector_store.add_documents(chunks, embeddings)
 
     return len(chunks)
 

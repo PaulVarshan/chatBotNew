@@ -3,8 +3,12 @@ import Header from './components/Header';
 import WelcomeScreen from './components/WelcomeScreen';
 import ChatMessage from './components/ChatMessage';
 import ChatInput from './components/ChatInput';
+import AdminPage from './components/AdminPage';
 import { streamMessage, API_BASE_URL } from './services/api';
 import './App.css';
+
+const isAdminLocation = () =>
+  window.location.pathname === '/admin' || window.location.hash === '#admin';
 
 // Must match MAX_HISTORY_MESSAGES on the backend (it trims to this anyway)
 const MAX_HISTORY_MESSAGES = 10;
@@ -13,10 +17,29 @@ let nextMessageId = 0;
 const createMessage = (fields) => ({ id: nextMessageId++, ...fields });
 
 export default function App() {
+  const [showAdmin, setShowAdmin] = useState(isAdminLocation);
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
   const abortRef = useRef(null);
+
+  useEffect(() => {
+    const syncRoute = () => setShowAdmin(isAdminLocation());
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
+  }, []);
+
+  const navigateAdmin = (open) => {
+    const targetPath = open ? '/admin' : '/';
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setShowAdmin(open);
+  };
 
   useEffect(() => {
     // Jump instantly while text is streaming in; smooth scrolling on every
@@ -81,9 +104,17 @@ export default function App() {
     setMessages([]);
   };
 
+  if (showAdmin) {
+    return <AdminPage onBack={() => navigateAdmin(false)} />;
+  }
+
   return (
     <div className="app-layout">
-      <Header onNewChat={handleNewChat} messageCount={messages.length} />
+      <Header
+        onNewChat={handleNewChat}
+        messageCount={messages.length}
+        onOpenAdmin={() => navigateAdmin(true)}
+      />
 
       <main className="chat-viewport">
         {messages.length === 0 ? (

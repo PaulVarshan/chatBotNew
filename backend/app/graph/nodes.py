@@ -25,16 +25,45 @@ def _fixed_reply(text):
     return {"response": text, "sources": []}
 
 
+GREETING_RESPONSE = (
+    "Hey there! 👋 I'm EPBot, your AIESEC buddy for Sri Lanka. "
+    "Ask me anything about your visa, living costs, getting around, or your exchange — what can I help you with today?"
+)
+
+CAPABILITIES_RESPONSE = (
+    "Hey! I'm EPBot, your friendly guide for AIESEC exchanges in Sri Lanka. Here's how I can help you out:\n\n"
+    "- **Visa & Travel Support:** Applying for your Sri Lanka ETA, extending your visa, required documents, deadlines, fees, and flight tips.\n"
+    "- **Living Costs & Budgeting:** Currency & ATMs, daily food and grocery prices, monthly volunteering budgets, and accommodation notes.\n"
+    "- **Getting Around & Exploring:** Tuk-tuks, buses, trains, PickMe/Uber apps, and places to visit.\n"
+    "- **Health & Safety:** Nearby hospitals, typical medical costs, and travel insurance guidance.\n"
+    "- **AIESEC & Project Support:** Connecting you with the right AIESEC in Colombo North contacts whenever you need hands-on help with your exchange or project.\n\n"
+    "Just ask me anything in your own words — for example, *\"How do I extend my visa?\"* or *\"How much should I budget for a month?\"*"
+)
+
+GOODBYE_RESPONSE = (
+    "See you around! 👋 Wishing you an amazing AIESEC exchange in Sri Lanka — "
+    "drop back in anytime if another question pops up."
+)
+
+THANKS_RESPONSE = (
+    "You're very welcome! 😊 Happy to help anytime — let me know if anything else comes up."
+)
+
+
 def greeting_node(state):
-    return _fixed_reply("Hi! 👋 How may I assist you?")
+    return _fixed_reply(GREETING_RESPONSE)
+
+
+def capabilities_node(state):
+    return _fixed_reply(CAPABILITIES_RESPONSE)
 
 
 def goodbye_node(state):
-    return _fixed_reply("Goodbye! 👋 Feel free to ask if you need any help with your AIESEC exchange.")
+    return _fixed_reply(GOODBYE_RESPONSE)
 
 
 def thanks_node(state):
-    return _fixed_reply("You're welcome! 😊 Let me know if there's anything else I can help with.")
+    return _fixed_reply(THANKS_RESPONSE)
 
 
 def knowledge_node(state):

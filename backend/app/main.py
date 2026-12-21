@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin import router as admin_router
 from app.api.chat import router as chat_router
 from app.config.settings import CORS_ORIGINS, CORS_ORIGIN_REGEX
 
@@ -34,7 +35,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_origin_regex=CORS_ORIGIN_REGEX,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -50,3 +51,4 @@ def health_check():
 
 
 app.include_router(chat_router, prefix="/api")
+app.include_router(admin_router, prefix="/api/admin")

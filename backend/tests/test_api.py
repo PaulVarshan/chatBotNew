@@ -1,5 +1,6 @@
 import json
 
+from app.graph.nodes import CAPABILITIES_RESPONSE, GREETING_RESPONSE
 from app.services.rag_service import NO_ANSWER_RESPONSE
 from app.api.chat import FALLBACK_RESPONSE
 
@@ -34,7 +35,14 @@ def test_invalid_history_role_is_rejected(client):
 def test_greeting_skips_the_llm(client, fake_llm):
     body = client.post("/api/chat", json={"message": "Hello!"}).json()
 
-    assert body == {"response": "Hi! 👋 How may I assist you?", "sources": []}
+    assert body == {"response": GREETING_RESPONSE, "sources": []}
+    assert fake_llm.calls == []
+
+
+def test_capabilities_question_skips_the_llm(client, fake_llm):
+    body = client.post("/api/chat", json={"message": "what are the helo u can do"}).json()
+
+    assert body == {"response": CAPABILITIES_RESPONSE, "sources": []}
     assert fake_llm.calls == []
 
 
@@ -76,7 +84,7 @@ def test_llm_failure_returns_friendly_message(client, fake_llm):
 def test_stream_greeting(client, fake_llm):
     events = stream_events(client, {"message": "hi"})
 
-    assert streamed_text(events) == "Hi! 👋 How may I assist you?"
+    assert streamed_text(events) == GREETING_RESPONSE
     assert events[-1] == {"type": "done"}
 
 

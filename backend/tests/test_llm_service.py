@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.llm_service import LLMService, parse_gemini_models
+from app.services.llm_service import LLMService, parse_gemini_models, parse_openrouter_models
 
 MESSAGES = [{"role": "user", "content": "hi"}]
 
@@ -37,15 +37,26 @@ class FakeClient:
         return result
 
 
-def make_service(gemini=None, openrouter=None, models="g1,g2", clock=None):
+def make_service(
+    gemini=None,
+    openrouter=None,
+    models="g1,g2",
+    openrouter_models="other-test",
+    groq=None,
+    groq_models="groq1,groq2",
+    clock=None,
+):
     service = LLMService.__new__(LLMService)
-    # gemini: one fake client, a list of them (one per key), or None
+    # gemini/groq/openrouter: one fake client, a list of them (one per key), or None
     service.gemini_clients = gemini if isinstance(gemini, list) else ([gemini] if gemini else [])
     service.gemini_models = parse_gemini_models(models, "minimal")
     service._cooldown_until = {}
     service._cooldown_lock = __import__("threading").Lock()
     service._clock = clock or (lambda: 1000.0)
-    service.openrouter_client, service.openrouter_model = openrouter, "other-test"
+    service.groq_clients = groq if isinstance(groq, list) else ([groq] if groq else [])
+    service.groq_models = parse_gemini_models(groq_models, None)
+    service.openrouter_clients = openrouter if isinstance(openrouter, list) else ([openrouter] if openrouter else [])
+    service.openrouter_models = parse_openrouter_models(openrouter_models)
     return service
 
 
@@ -178,3 +189,67 @@ def test_quota_is_tracked_per_key():
 
     assert (0, "g1") in service._cooldown_until
     assert (1, "g1") not in service._cooldown_until
+
+
+def test_parse_openrouter_models():
+    assert parse_openrouter_models("m1, m2 , ,m3") == ["m1", "m2", "m3"]
+
+
+def test_openrouter_rotates_on_failure_and_cools_down_rate_limited_model():
+    openrouter = FakeClient({
+        "or1": MINUTE_429,
+        "or2": completion("from or2"),
+    })
+    service = make_service(None, openrouter, openrouter_models="or1,or2")
+
+    assert service.generate_response(MESSAGES) == "from or2"
+    assert service.generate_response(MESSAGES) == "from or2"
+    # or1 was only tried once because 429 put it in cooldown
+    assert [c["model"] for c in openrouter.calls] == ["or1", "or2", "or2"]
+    assert ("openrouter", 0, "or1") in service._cooldown_until
+
+
+def test_openrouter_stream_rotates_on_failure():
+    openrouter = FakeClient({
+        "or1": ApiError(503, "overloaded"),
+        "or2": completion("streamed from or2"),
+    })
+    service = make_service(None, openrouter, openrouter_models="or1,or2")
+
+    assert list(service.stream_response(MESSAGES)) == ["streamed from or2"]
+    assert [c["model"] for c in openrouter.calls] == ["or1", "or2"]
+    assert ("openrouter", 0, "or1") not in service._cooldown_until
+
+
+def test_openrouter_second_key_is_tried_for_same_model_first():
+    key1 = FakeClient({"or1": MINUTE_429, "or2": completion("key1 or2")})
+    key2 = FakeClient({"or1": completion("key2 or1"), "or2": completion("key2 or2")})
+    service = make_service(None, [key1, key2], openrouter_models="or1,or2")
+
+    assert service.generate_response(MESSAGES) == "key2 or1"
+    assert service.generate_response(MESSAGES) == "key2 or1"
+    assert [c["model"] for c in key1.calls] == ["or1"]
+    assert ("openrouter", 0, "or1") in service._cooldown_until
+    assert ("openrouter", 1, "or1") not in service._cooldown_until
+
+
+def test_groq_runs_after_gemini_and_falls_back_to_openrouter():
+    groq = FakeClient({"groq1": MINUTE_429, "groq2": completion("from groq2")})
+    openrouter = FakeClient({"other-test": completion("from openrouter")})
+    service = make_service(None, openrouter, groq=groq)
+
+    assert service.generate_response(MESSAGES) == "from groq2"
+    assert ("groq", 0, "groq1") in service._cooldown_until
+    assert openrouter.calls == []
+
+    # Now fail groq2 too -> falls back to openrouter
+    groq.results["groq2"] = ApiError(503, "down")
+    assert service.generate_response(MESSAGES) == "from openrouter"
+
+
+def test_groq_streams_pieces():
+    groq = FakeClient({"groq1": stream_chunks("Hi ", "there")})
+    service = make_service(None, groq=groq, groq_models="groq1:low")
+
+    assert list(service.stream_response(MESSAGES)) == ["Hi ", "there"]
+    assert groq.calls[0]["reasoning_effort"] == "low"
