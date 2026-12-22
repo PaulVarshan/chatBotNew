@@ -8,4 +8,6 @@ numpy==2.5.3
 openai==3.8.0
 pydantic==2.13.5
 python-dotenv==1.2.3
+# Pinned for chromadb==1.5.9 (newer tokenizers removed enable_truncation)
+tokenizers==0.23.2
 uvicorn[standard]==0.52.4
