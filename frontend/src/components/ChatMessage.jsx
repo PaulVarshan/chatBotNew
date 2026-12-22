@@ -61,12 +61,6 @@ export default function ChatMessage({ message }) {
         )}
         {message.isStreaming && <span className="streaming-cursor">▍</span>}
 
-        {!isUser && !message.isStreaming && message.sources?.length > 0 && (
-          <div className="message-sources">
-            Sources: <span>{message.sources.join(' · ')}</span>
-          </div>
-        )}
-
         {!isUser && !message.isStreaming && (
           <div className="message-actions">
             <button
