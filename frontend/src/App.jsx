@@ -113,7 +113,6 @@ export default function App() {
       <Header
         onNewChat={handleNewChat}
         messageCount={messages.length}
-        onOpenAdmin={() => navigateAdmin(true)}
       />
 
       <main className="chat-viewport">

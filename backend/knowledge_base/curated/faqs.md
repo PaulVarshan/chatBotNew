@@ -82,7 +82,7 @@ You will need:
 After submitting your extension application, the Visa Division contacts you within **5 business days** with a payment email (fee breakdown + online link, paid in **USD**).
 
 - Complete payment within **5 working days** of receiving that email.
-- Late payment may result in an **overstayer penalty of US**.
+- Late payment may result in an **overstayer penalty of US$500**.
 - Once paid, you will receive your **Visa Endorsement Notice** as official proof.
 
 ---
@@ -111,9 +111,9 @@ AIESEC requires Exchange Participants to complete **42 days in Sri Lanka**:
 
 **Category:** Visa Support
 
-No, fees depend on your nationality and can change over time. The supplied booklet lists different country groups (with ETA fees ranging from free to US and extension fees from free to US, plus a separate 40-country free tourist ETA list, and possible immigration processing fees).
+No, fees depend on your nationality and can change over time. The visa guide lists different country groups, with ETA fees ranging from **free to US$50** and extension fees from **free to US$100**. There is also a separate list of 40 countries eligible for a free 30-day tourist ETA, and the Department of Immigration may add processing fees.
 
-Always verify your exact current fee on the official ETA site (https://eta.gov.lk/slvisa/) or Immigration e-services (https://eservices.immigration.gov.lk/).
+Always check your exact current fee on the official ETA site (https://eta.gov.lk/slvisa/) or Immigration e-services (https://eservices.immigration.gov.lk/).
 
 ---
 
@@ -121,14 +121,14 @@ Always verify your exact current fee on the official ETA site (https://eta.gov.l
 
 **Category:** Living Costs
 
-A rough monthly estimate (approximate reference figures) is around **US/month**, covering:
+A rough monthly estimate is around **US$258/month**, covering:
 
-- **Food:** ~US
-- **Other (including tourist tickets):** ~US
-- **Transportation:** ~US
-- **Airport pickup:** ~US
+- **Food:** ~US$120
+- **Other (including tourist tickets):** ~US$75
+- **Transportation:** ~US$35
+- **Airport pickup:** ~US$28
 
-Accommodation is provided for **all volunteering projects**, and personal expenses and visa costs are not included in this US estimate.
+Accommodation is provided for **all volunteering projects**. Personal expenses and visa costs are not included in the US$258 estimate. These are approximate figures, so prices may have changed.
 
 ---
 
@@ -138,8 +138,8 @@ Accommodation is provided for **all volunteering projects**, and personal expens
 
 Sri Lanka uses the **Sri Lankan Rupee (LKR / Rs.)**, with banknotes in **Rs. 20, 50, 100, 500, 1,000, and 5,000**.
 
-- **ATMs** are available at the airport right upon arrival and near most public places across the country.
-- Check a live exchange-rate source before travelling (the reference figure **US = Rs. 336** in the orientation slides is only an old example).
+- **ATMs** are available at the airport right after you land and near most public places across the country.
+- Check a live exchange-rate source before travelling. The older reference rate of **US$1 = Rs. 336** should not be treated as current.
 
 ---
 
@@ -147,12 +147,12 @@ Sri Lanka uses the **Sri Lankan Rupee (LKR / Rs.)**, with banknotes in **Rs. 20,
 
 **Category:** Living Costs
 
-An approximate daily food budget is **US–US per day**:
+An approximate daily food budget is **US$8–US$15 per day**:
 
-- **Street food:** ~US–US per meal
-- **Restaurant meal:** ~US–US per meal
+- **Street food:** ~US$3–US$5 per meal
+- **Restaurant meal:** ~US$5–US$15 per meal
 
-Mixing street food with restaurant meals can keep daily food spending around **US–US** (note: these are approximate reference figures and may vary).
+Mixing street food with restaurant meals can keep daily spending around **US$8–US$10**. These are approximate figures and may vary.
 
 ---
 
@@ -217,14 +217,15 @@ Three nearby medical facilities are:
 
 **Category:** Health & Safety
 
-Yes — **getting travel insurance before arrival** is recommended.
+Yes, it's recommended to **get travel insurance before you arrive**.
 
-Approximate reference medical costs from the guide:
-- **Short private doctor visit (15 min):** ~US.00
-- **Cold medicine (6 days):** ~US.08
-- **Box of antibiotics (12 doses):** ~US.61
+Approximate example medical costs:
 
-*(Figures are approximate reference prices only.)*
+- **Short private doctor visit (15 min):** ~US$14.00
+- **Cold medicine (6 days):** ~US$3.08
+- **Box of antibiotics (12 doses):** ~US$1.61
+
+These are reference prices only and may have changed.
 
 ---
 

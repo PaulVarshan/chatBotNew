@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, ArrowUp } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 
 export default function ChatInput({ onSendMessage, disabled }) {
   const [input, setInput] = useState('');
@@ -32,15 +32,6 @@ export default function ChatInput({ onSendMessage, disabled }) {
   return (
     <div className="chat-input-wrapper">
       <form className="chat-pill-form" onSubmit={handleSubmit}>
-        <button
-          type="button"
-          className="input-action-btn"
-          title="Attach or Options"
-          aria-label="Options"
-        >
-          <Plus size={20} />
-        </button>
-
         <textarea
           ref={textareaRef}
           rows={1}

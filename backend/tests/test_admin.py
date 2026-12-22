@@ -9,6 +9,7 @@ from app.services.kb_admin_service import (
     GitHubSyncClient,
     InvalidFilenameError,
     KBAdminService,
+    SupabaseStorageClient,
     normalize_filename,
     parse_faqs_markdown,
     render_faqs_markdown,
@@ -44,6 +45,7 @@ def admin_client(tmp_path, monkeypatch):
     service = KBAdminService(
         kb_dir=tmp_path,
         github=gh,
+        supabase=SupabaseStorageClient(url="", service_key=""),
         reindexer=lambda: (reindexed.append(1) or 42),
     )
     monkeypatch.setattr(admin_api, "admin_service", service)
@@ -171,3 +173,39 @@ def test_github_client_unconfigured_is_graceful():
     synced, msg = gh.put_file("test.md", "# Test", "msg")
     assert synced is False
     assert "GITHUB_TOKEN" in msg
+
+
+def test_supabase_sync_from_cloud_seeds_and_pulls(tmp_path):
+    class FakeSupabase:
+        def __init__(self, rows):
+            self.configured = True
+            self.rows = dict(rows)
+
+        def list_files(self):
+            return [{"filename": k, "content": v} for k, v in self.rows.items()]
+
+        def put_file(self, filename, content, _msg=""):
+            self.rows[filename] = content
+            return True, "Saved to Supabase"
+
+        def delete_file(self, filename, _msg=""):
+            self.rows.pop(filename, None)
+            return True, "Deleted from Supabase"
+
+    # 1. Empty Supabase gets seeded from local disk
+    (tmp_path / "local.md").write_text("# Local", encoding="utf-8")
+    sb = FakeSupabase({})
+    reindexed = []
+    svc = KBAdminService(kb_dir=tmp_path, supabase=sb, reindexer=lambda: (reindexed.append(1) or 5))
+    assert svc.sync_from_cloud()["seeded"] == 1
+    assert sb.rows["local.md"] == "# Local"
+
+    # 2. Populated Supabase overwrites local disk and removes stale local files
+    (tmp_path / "stale.md").write_text("# Stale", encoding="utf-8")
+    sb.rows["remote.md"] = "# Remote"
+    res = svc.sync_from_cloud()
+    assert res["documents"] == 2
+    assert (tmp_path / "remote.md").exists()
+    assert not (tmp_path / "stale.md").exists()
+    assert svc.get_status()["storage_backend"] == "supabase"
+    assert SupabaseStorageClient(url="", service_key="").configured is False

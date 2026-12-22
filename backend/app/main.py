@@ -14,6 +14,12 @@ logger = logging.getLogger("EPBot")
 
 def _warmup():
     try:
+        from app.api.admin import admin_service
+        admin_service.sync_from_cloud()
+    except Exception as e:
+        logger.warning("Could not sync knowledge base from cloud: %s", e)
+
+    try:
         from app.graph.nodes import get_rag_service
         get_rag_service()
         logger.info("RAG Service & models pre-warmed and ready in RAM.")

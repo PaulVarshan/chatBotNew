@@ -92,8 +92,10 @@ RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
 RATE_LIMIT_PER_DAY = int(os.getenv("RATE_LIMIT_PER_DAY", "100"))
 RATE_LIMIT_TOTAL_PER_DAY = int(os.getenv("RATE_LIMIT_TOTAL_PER_DAY", "1000"))
 
-# Admin panel & optional GitHub persistence (for free hosts with ephemeral disks)
+# Admin panel & optional cloud persistence (Supabase preferred, or GitHub fallback)
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
 GITHUB_REPO = os.getenv("GITHUB_REPO", "")  # e.g. "username/chatBotNew"
 GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main")
