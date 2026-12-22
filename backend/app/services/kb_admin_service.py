@@ -337,17 +337,26 @@ class KBAdminService:
                 return {"synced": True, "seeded": seeded}
 
             remote_names = set()
+            changed = False
             for row in rows:
                 try:
                     safe_name, path = self._resolve(row["filename"])
                 except InvalidFilenameError:
                     continue
                 remote_names.add(safe_name)
-                path.write_text(row["content"], encoding="utf-8")
+                remote_content = row["content"]
+                if not path.exists() or path.read_text(encoding="utf-8") != remote_content:
+                    path.write_text(remote_content, encoding="utf-8")
+                    changed = True
 
             for local_path in self.kb_dir.glob("*.md"):
                 if local_path.name not in remote_names:
                     local_path.unlink()
+                    changed = True
+
+            if not changed and self._indexed_chunk_count() > 0:
+                logger.info("Supabase matches local knowledge base (%d docs); skipping re-index.", len(remote_names))
+                return {"synced": True, "documents": len(remote_names), "chunks_indexed": self._indexed_chunk_count(), "skipped_reindex": True}
 
             chunks = self._reindexer()
             logger.info("Synced %d docs from Supabase (%d chunks indexed).", len(remote_names), chunks)

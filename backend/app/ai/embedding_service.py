@@ -78,4 +78,8 @@ class EmbeddingService:
         return np.asarray(self.single_model([text])[0], dtype=np.float32)
 
     def generate_embeddings(self, texts: list[str]) -> np.ndarray:
-        return np.asarray(self.batch_model(texts), dtype=np.float32)
+        if not texts:
+            return np.empty((0, 0), dtype=np.float32)
+        # Embed one text at a time with single_model (no 256-token batch padding)
+        # so re-indexing stays well under 512 MB RAM on free-tier hosts.
+        return np.stack([self.generate_embedding(t) for t in texts], axis=0)
